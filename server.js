@@ -87,6 +87,7 @@ function loadRoom(roomId, autoCreate = true) {
       adult: null,
       child: null,
       sabotageEnabled: true,
+      barrageCooldownSec: 1,
       createdAt: Date.now()
     };
   }
@@ -96,6 +97,7 @@ function loadRoom(roomId, autoCreate = true) {
     liveBarrage: [],
     nextBarrageId: 1,
     sessions: new Map(), // sessionId -> lastActiveTimestamp
+    lastBarrageBySid: new Map(), // sessionId -> last text/image barrage timestamp
     lastActive: Date.now()
   };
   activeRooms.set(id, roomObj);
@@ -335,7 +337,8 @@ const server = http.createServer(async (req, res) => {
       roomId,
       items,
       lastId: room.nextBarrageId - 1,
-      sabotageEnabled: typeof room.data.sabotageEnabled === 'boolean' ? room.data.sabotageEnabled : true
+      sabotageEnabled: typeof room.data.sabotageEnabled === 'boolean' ? room.data.sabotageEnabled : true,
+      barrageCooldownSec: typeof room.data.barrageCooldownSec === 'number' ? room.data.barrageCooldownSec : 1
     }));
   }
 
@@ -345,10 +348,29 @@ const server = http.createServer(async (req, res) => {
       const room = loadRoom(roomId, true);
       updateRoomHeartbeat(room, urlObj);
       const isSabotageOn = typeof room.data.sabotageEnabled === 'boolean' ? room.data.sabotageEnabled : true;
+      const cooldownSec = typeof room.data.barrageCooldownSec === 'number' ? room.data.barrageCooldownSec : 1;
       const { type = 'emoji', content = '', sender = '' } = await readJsonBody(req);
       if (type === 'sabotage' && !isSabotageOn) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: false, disabled: true, error: '該場次主持人已關閉干擾道具功能' }));
+      }
+      if ((type === 'text' || type === 'image') && cooldownSec > 0) {
+        const sid = urlObj.searchParams.get('sid') || 'anonymous';
+        const nowTs = Date.now();
+        const lastTs = room.lastBarrageBySid.get(sid) || 0;
+        const elapsedSec = (nowTs - lastTs) / 1000;
+        if (elapsedSec < cooldownSec) {
+          const remaining = Math.max(0.1, Number((cooldownSec - elapsedSec).toFixed(1)));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({
+            ok: false,
+            cooldown: true,
+            remaining,
+            barrageCooldownSec: cooldownSec,
+            error: `冷卻中，請稍候 ${remaining} 秒再發送`
+          }));
+        }
+        room.lastBarrageBySid.set(sid, nowTs);
       }
       const trimmed = String(content).trim();
       if (!trimmed) {
@@ -365,23 +387,33 @@ const server = http.createServer(async (req, res) => {
       room.liveBarrage.push(item);
       if (room.liveBarrage.length > 100) room.liveBarrage.shift();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: true, roomId, item, sabotageEnabled: isSabotageOn }));
+      return res.end(JSON.stringify({ ok: true, roomId, item, sabotageEnabled: isSabotageOn, barrageCooldownSec: cooldownSec }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: e.message }));
     }
   }
 
-  // API 6: 後台切換該場次干擾功能開關
+  // API 6: 後台切換該場次干擾功能開關與冷卻時間設定
   if (pathname === '/api/sabotage-config' && req.method === 'POST') {
     try {
       const room = loadRoom(roomId, true);
       updateRoomHeartbeat(room, urlObj);
-      const { enabled } = await readJsonBody(req);
-      room.data.sabotageEnabled = !!enabled;
+      const body = await readJsonBody(req);
+      if (typeof body.enabled === 'boolean') {
+        room.data.sabotageEnabled = body.enabled;
+      }
+      if (typeof body.barrageCooldownSec === 'number' && !isNaN(body.barrageCooldownSec)) {
+        room.data.barrageCooldownSec = Math.max(0, Math.min(30, body.barrageCooldownSec));
+      }
       saveRoom(room);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: true, roomId, sabotageEnabled: room.data.sabotageEnabled }));
+      return res.end(JSON.stringify({
+        ok: true,
+        roomId,
+        sabotageEnabled: typeof room.data.sabotageEnabled === 'boolean' ? room.data.sabotageEnabled : true,
+        barrageCooldownSec: typeof room.data.barrageCooldownSec === 'number' ? room.data.barrageCooldownSec : 1
+      }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: e.message }));

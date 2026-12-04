@@ -159,6 +159,102 @@
       font-size: 15px;
       border-radius: 14px;
     }
+    .cooldown-active {
+      opacity: 0.45 !important;
+      pointer-events: none;
+    }
+
+    /* 照片中心位置自訂裁切 Modal */
+    .crop-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      padding: 16px;
+    }
+    .crop-modal-overlay.open {
+      display: flex;
+    }
+    .crop-modal-card {
+      background: #15192c;
+      border: 2px solid var(--neon-green);
+      border-radius: 22px;
+      padding: 18px;
+      width: 100%;
+      max-width: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75);
+    }
+    .crop-viewport {
+      width: 260px;
+      height: 260px;
+      border-radius: 26px;
+      border: 3px solid var(--neon-yellow);
+      background: #0b0d19;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      box-shadow: 0 0 24px rgba(255, 230, 0, 0.35);
+    }
+    .crop-viewport:active {
+      cursor: grabbing;
+    }
+    .crop-viewport img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      max-width: none;
+      max-height: none;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .crop-crosshair {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .crop-crosshair::before,
+    .crop-crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 230, 0, 0.45);
+    }
+    .crop-crosshair::before {
+      left: 50%;
+      top: 10%;
+      bottom: 10%;
+      width: 1px;
+      transform: translateX(-0.5px);
+    }
+    .crop-crosshair::after {
+      top: 50%;
+      left: 10%;
+      right: 10%;
+      height: 1px;
+      transform: translateY(-0.5px);
+    }
+    .crop-zoom-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .crop-zoom-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--neon-yellow);
+    }
   </style>
 </head>
 <body>
@@ -206,6 +302,9 @@
           </span>
           <img id="previewImg" style="display:none;" alt="預覽" />
         </div>
+        <button type="button" id="btnRecropPhoto" class="btn" style="display:none;padding:6px 14px;font-size:13px;border-color:var(--neon-yellow);color:var(--neon-yellow);">
+          ✂️ 調整照片中心位置
+        </button>
         <input type="file" id="joinFileInput" accept="image/*" style="display:none;">
 
         <div id="joinStatus" style="font-size:15px;font-weight:900;color:var(--neon-green);text-align:center;min-height:20px;"></div>
@@ -307,6 +406,34 @@
     </div>
   </main>
 
+  <!-- 照片中心位置自訂裁切 Modal -->
+  <div id="cropModal" class="crop-modal-overlay">
+    <div class="crop-modal-card">
+      <div style="font-size:16px;font-weight:900;color:var(--neon-yellow);text-align:center;">
+        ✂️ 自訂照片中心位置
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:-6px;">
+        👆 拖曳照片移動中心點，讓臉部完美呈現在正中央
+      </div>
+      <div id="cropViewport" class="crop-viewport">
+        <img id="cropImg" alt="裁切預覽" />
+        <div class="crop-crosshair"></div>
+      </div>
+      <div class="crop-zoom-row">
+        <span>🔍 縮放</span>
+        <input type="range" id="cropZoomSlider" min="1" max="2.5" step="0.05" value="1">
+        <span id="cropZoomVal" style="min-width:36px;text-align:right;color:var(--neon-yellow);">1.0x</span>
+      </div>
+      <div style="display:flex;gap:8px;width:100%;">
+        <button type="button" id="btnCropReset" class="btn" style="flex:1;justify-content:center;padding:10px;font-size:13px;">🎯 重置置中</button>
+        <button type="button" id="btnCropReselect" class="btn" style="flex:1;justify-content:center;padding:10px;font-size:13px;">🔄 重選照片</button>
+      </div>
+      <button type="button" id="btnCropConfirm" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:15px;">
+        ✅ 套用此位置
+      </button>
+    </div>
+  </div>
+
   <script src="roster.js?v=2026"></script>
   <script>
     let selectedGroup = 'adult';
@@ -348,29 +475,166 @@
       btnAdult.classList.remove('btn-primary');
     };
 
-    // 選擇照片後進行壓縮並顯示預覽
-    previewBox.onclick = () => fileInput.click();
-    fileInput.onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    // 選擇照片後開啟「自訂照片中心位置」裁切視窗
+    const btnRecropPhoto = document.getElementById('btnRecropPhoto');
+    const cropModal = document.getElementById('cropModal');
+    const cropViewport = document.getElementById('cropViewport');
+    const cropImg = document.getElementById('cropImg');
+    const cropZoomSlider = document.getElementById('cropZoomSlider');
+    const cropZoomVal = document.getElementById('cropZoomVal');
+    const btnCropReset = document.getElementById('btnCropReset');
+    const btnCropReselect = document.getElementById('btnCropReselect');
+    const btnCropConfirm = document.getElementById('btnCropConfirm');
+
+    let rawLoadedImg = null;
+    let cropCenterX = 0.5;
+    let cropCenterY = 0.5;
+    let cropZoom = 1;
+    let cropDragState = null;
+
+    function updateCropPreview() {
+      if (!rawLoadedImg) return;
+      const V = cropViewport.clientWidth || 260;
+      const W = rawLoadedImg.naturalWidth || rawLoadedImg.width;
+      const H = rawLoadedImg.naturalHeight || rawLoadedImg.height;
+      const minSide = Math.min(W, H);
+      const baseScale = V / minSide;
+      const dispW = W * baseScale * cropZoom;
+      const dispH = H * baseScale * cropZoom;
+
+      let left = V / 2 - cropCenterX * dispW;
+      let top = V / 2 - cropCenterY * dispH;
+      left = Math.min(0, Math.max(V - dispW, left));
+      top = Math.min(0, Math.max(V - dispH, top));
+
+      cropCenterX = (V / 2 - left) / dispW;
+      cropCenterY = (V / 2 - top) / dispH;
+
+      cropImg.style.width = `${dispW}px`;
+      cropImg.style.height = `${dispH}px`;
+      cropImg.style.transform = `translate(${left}px, ${top}px)`;
+      cropZoomVal.textContent = `${cropZoom.toFixed(1)}x`;
+    }
+
+    function openCropModal(resetPosition = false) {
+      if (!rawLoadedImg) return;
+      if (resetPosition) {
+        cropCenterX = 0.5;
+        cropCenterY = 0.5;
+        cropZoom = 1;
+        cropZoomSlider.value = '1';
+      }
+      cropImg.src = rawLoadedImg.src;
+      cropModal.classList.add('open');
+      requestAnimationFrame(() => updateCropPreview());
+    }
+
+    function startCropDrag(clientX, clientY) {
+      if (!rawLoadedImg) return;
+      cropDragState = { lastX: clientX, lastY: clientY };
+    }
+    function moveCropDrag(clientX, clientY) {
+      if (!cropDragState || !rawLoadedImg) return;
+      const dx = clientX - cropDragState.lastX;
+      const dy = clientY - cropDragState.lastY;
+      cropDragState.lastX = clientX;
+      cropDragState.lastY = clientY;
+
+      const V = cropViewport.clientWidth || 260;
+      const W = rawLoadedImg.naturalWidth || rawLoadedImg.width;
+      const H = rawLoadedImg.naturalHeight || rawLoadedImg.height;
+      const minSide = Math.min(W, H);
+      const dispW = W * (V / minSide) * cropZoom;
+      const dispH = H * (V / minSide) * cropZoom;
+
+      cropCenterX -= dx / dispW;
+      cropCenterY -= dy / dispH;
+      updateCropPreview();
+    }
+    function endCropDrag() {
+      cropDragState = null;
+    }
+
+    cropViewport.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      cropViewport.setPointerCapture(e.pointerId);
+      startCropDrag(e.clientX, e.clientY);
+    });
+    cropViewport.addEventListener('pointermove', (e) => {
+      if (!cropDragState) return;
+      e.preventDefault();
+      moveCropDrag(e.clientX, e.clientY);
+    });
+    cropViewport.addEventListener('pointerup', endCropDrag);
+    cropViewport.addEventListener('pointercancel', endCropDrag);
+
+    cropZoomSlider.addEventListener('input', () => {
+      cropZoom = parseFloat(cropZoomSlider.value) || 1;
+      updateCropPreview();
+    });
+    btnCropReset.onclick = () => {
+      cropCenterX = 0.5;
+      cropCenterY = 0.5;
+      cropZoom = 1;
+      cropZoomSlider.value = '1';
+      updateCropPreview();
+    };
+    btnCropReselect.onclick = () => {
+      cropModal.classList.remove('open');
+      fileInput.value = '';
+      fileInput.click();
+    };
+    btnCropConfirm.onclick = async () => {
+      if (!rawLoadedImg) return;
+      cropModal.classList.remove('open');
       previewBox.classList.remove('done-3d');
       previewBox.classList.add('converting');
-      statusEl.textContent = '⏳ 正在讀取並處理照片...';
+      statusEl.textContent = '⏳ 正在套用中心位置並處理照片...';
       try {
-        await new Promise(r => setTimeout(r, 200));
-        cartoonDataUrl = await RosterManager.compressImage(file, 240, 0.88);
+        await new Promise(r => setTimeout(r, 80));
+        cartoonDataUrl = RosterManager.renderMario3DAvatar(rawLoadedImg, 240, 0.88, {
+          centerX: cropCenterX,
+          centerY: cropCenterY,
+          zoom: cropZoom
+        });
         previewImg.src = cartoonDataUrl;
         previewImg.style.display = 'block';
         previewHint.style.display = 'none';
         miniAvatarChip.src = cartoonDataUrl;
         miniAvatarChip.style.display = 'inline-block';
+        btnRecropPhoto.style.display = 'inline-flex';
         previewBox.classList.remove('converting');
         previewBox.classList.add('done-3d');
         statusEl.textContent = '✨ 照片載入完成！';
       } catch (err) {
         previewBox.classList.remove('converting');
-        statusEl.textContent = '❌ 圖片讀取失敗，請換一張試試';
+        statusEl.textContent = '❌ 圖片處理失敗，請換一張試試';
       }
+    };
+
+    previewBox.onclick = () => fileInput.click();
+    btnRecropPhoto.onclick = () => openCropModal(false);
+
+    fileInput.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      statusEl.textContent = '⏳ 正在讀取照片...';
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          rawLoadedImg = img;
+          openCropModal(true);
+        };
+        img.onerror = () => {
+          statusEl.textContent = '❌ 圖片讀取失敗，請換一張試試';
+        };
+        img.src = ev.target.result;
+      };
+      reader.onerror = () => {
+        statusEl.textContent = '❌ 圖片讀取失敗，請換一張試試';
+      };
+      reader.readAsDataURL(file);
     };
 
     document.getElementById('btnSubmitJoin').onclick = async () => {
@@ -467,7 +731,52 @@
     }
     renderRecentSends();
 
+    // 冷卻時間控制（僅針對快捷干擾喊話、自訂文字與自訂圖片，預設 1 秒，可由主持人設定調整）
+    let barrageCooldownSec = 1;
+    let lastTextImgSendAt = 0;
+    let cooldownTimerId = null;
+
+    function setTextImgCooldownUI(active) {
+      document.querySelectorAll('.taunt-btn, #btnSendText, #btnSendImg').forEach(el => {
+        el.classList.toggle('cooldown-active', active);
+      });
+      if (recentTextsList) {
+        recentTextsList.querySelectorAll('button').forEach(el => el.classList.toggle('cooldown-active', active));
+      }
+      if (recentImgsList) {
+        recentImgsList.querySelectorAll('div').forEach(el => el.classList.toggle('cooldown-active', active));
+      }
+    }
+
+    function startTextImgCooldown(durationSec) {
+      if (cooldownTimerId) {
+        clearTimeout(cooldownTimerId);
+        cooldownTimerId = null;
+      }
+      if (durationSec <= 0) {
+        setTextImgCooldownUI(false);
+        return;
+      }
+      setTextImgCooldownUI(true);
+      cooldownTimerId = setTimeout(() => {
+        setTextImgCooldownUI(false);
+        cooldownTimerId = null;
+      }, Math.ceil(durationSec * 1000));
+    }
+
     async function sendBarrage(type, content, customMsg = null, saveToHistory = false) {
+      const isTextOrImg = (type === 'text' || type === 'image');
+      if (isTextOrImg && barrageCooldownSec > 0) {
+        const elapsedSec = (Date.now() - lastTextImgSendAt) / 1000;
+        if (elapsedSec < barrageCooldownSec) {
+          const remain = Math.max(0.1, barrageCooldownSec - elapsedSec).toFixed(1);
+          barrageStatus.textContent = `⏳ 冷卻中，請稍候 ${remain} 秒再發送...`;
+          return;
+        }
+        lastTextImgSendAt = Date.now();
+        startTextImgCooldown(barrageCooldownSec);
+      }
+
       const sender = nameInput.value.trim();
       const sid = window.rosterManager ? window.rosterManager.sessionId : 'barrage_anon';
       try {
@@ -477,8 +786,16 @@
           body: JSON.stringify({ type, content, sender })
         });
         const data = await res.json();
+        if (typeof data.barrageCooldownSec === 'number') {
+          barrageCooldownSec = data.barrageCooldownSec;
+        }
         if (data.disabled) {
           barrageStatus.textContent = '🛡️ 主持人目前已關閉干擾道具功能，改發 Emoji 應援吧！';
+          return;
+        }
+        if (data.cooldown) {
+          barrageStatus.textContent = `⏳ 冷卻中，請稍候 ${data.remaining || barrageCooldownSec} 秒再發送...`;
+          startTextImgCooldown(data.remaining || barrageCooldownSec);
           return;
         }
         if (data.ok) {
@@ -525,6 +842,9 @@
         const sid = window.rosterManager ? window.rosterManager.sessionId : 'sync_anon';
         const res = await fetch(`/api/barrage?room=${encodeURIComponent(currentRoom)}&sid=${encodeURIComponent(sid)}&since=0`);
         const data = await res.json();
+        if (typeof data.barrageCooldownSec === 'number') {
+          barrageCooldownSec = data.barrageCooldownSec;
+        }
         if (typeof data.sabotageEnabled === 'boolean') {
           sabotageBtns.forEach(b => {
             b.disabled = !data.sabotageEnabled;

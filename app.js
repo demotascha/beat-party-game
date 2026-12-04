@@ -79,6 +79,7 @@ class BeatPartyGame {
     this.introSec = typeof saved.introSec === 'number' ? saved.introSec : 0;
     this.gapBeats = typeof saved.gapBeats === 'number' ? saved.gapBeats : 0;
     this.sabotageEnabled = typeof saved.sabotageEnabled === 'boolean' ? saved.sabotageEnabled : true;
+    this.barrageCooldownSec = typeof saved.barrageCooldownSec === 'number' ? saved.barrageCooldownSec : 1;
     this.currentRound = 1;
 
     this.isPlaying = false;
@@ -147,6 +148,8 @@ class BeatPartyGame {
     this.sliderIntro = document.getElementById('sliderIntro');
     this.sliderIntroVal = document.getElementById('sliderIntroVal');
     this.selectRounds = document.getElementById('selectRounds');
+    this.sliderBarrageCooldown = document.getElementById('sliderBarrageCooldown');
+    this.sliderBarrageCooldownVal = document.getElementById('sliderBarrageCooldownVal');
     this.checkSabotage = document.getElementById('checkSabotage');
     this.btnSabotageToggle = document.getElementById('btnSabotageToggle');
     this.sabotageStatusText = document.getElementById('sabotageStatusText');
@@ -253,6 +256,11 @@ class BeatPartyGame {
     this.sliderGap.addEventListener('input', () => { this.sliderGapVal.innerText = `${this.sliderGap.value} 拍`; });
     this.sliderOffset.addEventListener('input', () => { this.sliderOffsetVal.innerText = `${this.sliderOffset.value} ms`; });
     this.sliderIntro.addEventListener('input', () => { this.sliderIntroVal.innerText = `${this.sliderIntro.value} s`; });
+    if (this.sliderBarrageCooldown) {
+      this.sliderBarrageCooldown.addEventListener('input', () => {
+        this.sliderBarrageCooldownVal.innerText = `${this.sliderBarrageCooldown.value} 秒`;
+      });
+    }
     const inputCustomBgm = document.getElementById('inputCustomBgm');
     if (inputCustomBgm) {
       inputCustomBgm.addEventListener('change', (e) => {
@@ -378,6 +386,10 @@ class BeatPartyGame {
     this.sliderIntro.value = this.introSec;
     this.sliderIntroVal.innerText = `${this.introSec} s`;
     this.selectRounds.value = String(this.roundsPerLevel);
+    if (this.sliderBarrageCooldown) {
+      this.sliderBarrageCooldown.value = String(this.barrageCooldownSec);
+      this.sliderBarrageCooldownVal.innerText = `${this.barrageCooldownSec} 秒`;
+    }
     if (this.checkSabotage) this.checkSabotage.checked = this.sabotageEnabled;
     this.modalSettings.classList.add('open');
   }
@@ -395,14 +407,14 @@ class BeatPartyGame {
     this.sabotageEnabled = !!enabled;
     this.syncSabotageUI();
     localStorage.setItem('beat_game_settings_v2', JSON.stringify({
-      bpm: this.bpm, adultBpm: this.adultBpm, childBpm: this.childBpm, rounds: this.roundsPerLevel, offsetMs: this.offsetMs, introSec: this.introSec, gapBeats: this.gapBeats, sabotageEnabled: this.sabotageEnabled
+      bpm: this.bpm, adultBpm: this.adultBpm, childBpm: this.childBpm, rounds: this.roundsPerLevel, offsetMs: this.offsetMs, introSec: this.introSec, gapBeats: this.gapBeats, sabotageEnabled: this.sabotageEnabled, barrageCooldownSec: this.barrageCooldownSec
     }));
     if (location.protocol !== 'file:') {
       const roomId = window.rosterManager ? window.rosterManager.roomId : 'DEFAULT';
       fetch(`/api/sabotage-config?room=${encodeURIComponent(roomId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: this.sabotageEnabled })
+        body: JSON.stringify({ enabled: this.sabotageEnabled, barrageCooldownSec: this.barrageCooldownSec })
       }).catch(() => {});
     }
     if (showNotice) {
@@ -423,6 +435,9 @@ class BeatPartyGame {
     this.offsetMs = parseInt(this.sliderOffset.value);
     this.introSec = parseFloat(this.sliderIntro.value);
     this.roundsPerLevel = parseInt(this.selectRounds.value);
+    if (this.sliderBarrageCooldown) {
+      this.barrageCooldownSec = Math.max(0, parseFloat(this.sliderBarrageCooldown.value) || 0);
+    }
     const sab = this.checkSabotage ? this.checkSabotage.checked : this.sabotageEnabled;
     this.setSabotageEnabled(sab, false);
     this.currentRound = Math.min(this.currentRound, this.roundsPerLevel);
@@ -555,7 +570,10 @@ class BeatPartyGame {
         <div class="cell-avatar-wrap">
           <img class="cell-avatar" src="${student.avatar}" alt="${student.name}" />
         </div>
+        <div class="cell-name"></div>
       `;
+      const nameEl = cell.querySelector('.cell-name');
+      if (nameEl) nameEl.textContent = student.name || '';
       this.gridContainer.appendChild(cell);
     });
   }
