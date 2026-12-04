@@ -375,142 +375,153 @@ class RosterManager {
 
   // 將上傳的照片轉換為《超級瑪利歐 3D 世界 / 瑪利歐電影》3D CG 玩具質感風格
   // (高解析平滑塑膠光澤 + 3D 球面立體打光 Rim/Specular Light + 3D 立體斜角黃金問號磚塊框 + 3D 瑪利歐立體紅帽與無敵星)
-  static compressImage(file, maxDimension = 240, quality = 0.88) {
+  static renderMario3DAvatar(img, maxDimension = 240, quality = 0.88, options = {}) {
+    const size = maxDimension;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // 1. 高解析自訂中心位置正方形裁切 + 3D 動畫電影級高飽和暖色調渲染
+    const centerX = typeof options.centerX === 'number' ? options.centerX : 0.5;
+    const centerY = typeof options.centerY === 'number' ? options.centerY : 0.5;
+    const zoom = typeof options.zoom === 'number' ? Math.max(1, options.zoom) : 1;
+    const minSide = Math.min(img.width, img.height);
+    const cropSize = minSide / zoom;
+    const sx = Math.max(0, Math.min(img.width - cropSize, centerX * img.width - cropSize / 2));
+    const sy = Math.max(0, Math.min(img.height - cropSize, centerY * img.height - cropSize / 2));
+    ctx.filter = 'saturate(1.42) contrast(1.12) brightness(1.06)';
+    ctx.drawImage(img, sx, sy, cropSize, cropSize, 0, 0, size, size);
+    ctx.filter = 'none';
+
+    // 2. 3D 玩具模型平滑表面處理 (雙邊保邊柔化 Bilateral-like Smoothing + 柔和漸層色階 + 3D 球面光影)
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const src = new Uint8ClampedArray(imgData.data);
+    const dst = imgData.data;
+    const cx = size * 0.42, cy = size * 0.35, maxR = size * 0.75;
+
+    for (let y = 1; y < size - 1; y++) {
+      for (let x = 1; x < size - 1; x++) {
+        const i = (y * size + x) * 4;
+        const r0 = src[i], g0 = src[i + 1], b0 = src[i + 2];
+
+        // 保邊雙邊平滑：顏色相近才混合，讓皮膚像 3D 皮克斯/瑪利歐公仔一樣光滑但五官依然清晰
+        let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const ni = ((y + dy) * size + (x + dx)) * 4;
+            const diff = Math.abs(src[ni] - r0) + Math.abs(src[ni + 1] - g0) + Math.abs(src[ni + 2] - b0);
+            const w = diff < 48 ? 1.0 : 0.15;
+            rSum += src[ni] * w; gSum += src[ni + 1] * w; bSum += src[ni + 2] * w; wSum += w;
+          }
+        }
+        let r = rSum / wSum, g = gSum / wSum, b = bSum / wSum;
+
+        // 柔和 S-Curve 與 3D 球面高光/環境光遮蔽 (Ambient Occlusion)
+        const dist = Math.hypot(x - cx, y - cy) / maxR;
+        const light = Math.max(0.78, 1.12 - dist * 0.28);
+        dst[i] = Math.min(255, Math.round(r * light * 1.03));
+        dst[i + 1] = Math.min(255, Math.round(g * light));
+        dst[i + 2] = Math.min(255, Math.round(b * light * 0.98));
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    // 3. 疊加 3D 塑膠公仔左上方高光反射 (Specular Gloss) 與底部立體綠水管邊緣
+    const gloss = ctx.createRadialGradient(size * 0.3, size * 0.22, 4, size * 0.35, size * 0.28, size * 0.55);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+    gloss.addColorStop(0.5, 'rgba(255, 255, 255, 0.06)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(0, 0, size, size);
+
+    // 4. 底部 3D 圓柱光澤瑪利歐綠水管裝飾 (3D Warp Pipe Rim)
+    const pipeGrad = ctx.createLinearGradient(12, 0, size - 12, 0);
+    pipeGrad.addColorStop(0, '#145A18');
+    pipeGrad.addColorStop(0.25, '#76FF03');
+    pipeGrad.addColorStop(0.55, '#43B047');
+    pipeGrad.addColorStop(0.85, '#2E7D32');
+    pipeGrad.addColorStop(1, '#0D3B10');
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = -2;
+    ctx.fillStyle = pipeGrad;
+    ctx.fillRect(10, size - 22, size - 20, 12);
+    ctx.restore();
+
+    // 5. 左上角 3D 立體光澤瑪利歐紅帽徽章 + 右上角 3D 超級無敵星 (Super Star)
+    ctx.save();
+    ctx.translate(30, 28);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+    const capGrad = ctx.createRadialGradient(-5, -6, 2, 0, 0, 18);
+    capGrad.addColorStop(0, '#FF6B6B');
+    capGrad.addColorStop(0.55, '#E52521');
+    capGrad.addColorStop(1, '#8E0000');
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, Math.PI, 0, false);
+    ctx.lineTo(19, 4);
+    ctx.lineTo(-17, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, -4, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#D50000';
+    ctx.font = '900 9px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', 0, -3.5);
+    ctx.restore();
+
+    // 6. 3D 立體斜角黃金問號磚塊相框 (3D Beveled Gold ? Block Frame) + 3D 銀色球體鉚釘
+    const frameGrad = ctx.createLinearGradient(0, 0, size, size);
+    frameGrad.addColorStop(0, '#FFF59D');
+    frameGrad.addColorStop(0.35, '#FBD000');
+    frameGrad.addColorStop(0.75, '#F57F17');
+    frameGrad.addColorStop(1, '#B25000');
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = frameGrad;
+    ctx.strokeRect(6, 6, size - 12, size - 12);
+
+    // 3D 內側高光與暗部立體斜角 (Bevel Highlight & Shadow)
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.strokeRect(11, 11, size - 22, size - 22);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.strokeRect(13, 13, size - 26, size - 26);
+
+    // 四角 3D 金屬球體鉚釘
+    const rivets = [[16, 16], [size - 16, 16], [16, size - 16], [size - 16, size - 16]];
+    rivets.forEach(([rx, ry]) => {
+      const rg = ctx.createRadialGradient(rx - 1.2, ry - 1.2, 0.5, rx, ry, 4);
+      rg.addColorStop(0, '#FFFFFF');
+      rg.addColorStop(0.5, '#BDBDBD');
+      rg.addColorStop(1, '#424242');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  static compressImage(file, maxDimension = 240, quality = 0.88, options = {}) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          const size = maxDimension;
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-
-          // 1. 高解析置中正方形裁切 + 3D 動畫電影級高飽和暖色調渲染
-          const minSide = Math.min(img.width, img.height);
-          const sx = (img.width - minSide) / 2;
-          const sy = (img.height - minSide) / 2;
-          ctx.filter = 'saturate(1.42) contrast(1.12) brightness(1.06)';
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-          ctx.filter = 'none';
-
-          // 2. 3D 玩具模型平滑表面處理 (雙邊保邊柔化 Bilateral-like Smoothing + 柔和漸層色階 + 3D 球面光影)
-          const imgData = ctx.getImageData(0, 0, size, size);
-          const src = new Uint8ClampedArray(imgData.data);
-          const dst = imgData.data;
-          const cx = size * 0.42, cy = size * 0.35, maxR = size * 0.75;
-
-          for (let y = 1; y < size - 1; y++) {
-            for (let x = 1; x < size - 1; x++) {
-              const i = (y * size + x) * 4;
-              const r0 = src[i], g0 = src[i + 1], b0 = src[i + 2];
-
-              // 保邊雙邊平滑：顏色相近才混合，讓皮膚像 3D 皮克斯/瑪利歐公仔一樣光滑但五官依然清晰
-              let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
-              for (let dy = -1; dy <= 1; dy++) {
-                for (let dx = -1; dx <= 1; dx++) {
-                  const ni = ((y + dy) * size + (x + dx)) * 4;
-                  const diff = Math.abs(src[ni] - r0) + Math.abs(src[ni + 1] - g0) + Math.abs(src[ni + 2] - b0);
-                  const w = diff < 48 ? 1.0 : 0.15;
-                  rSum += src[ni] * w; gSum += src[ni + 1] * w; bSum += src[ni + 2] * w; wSum += w;
-                }
-              }
-              let r = rSum / wSum, g = gSum / wSum, b = bSum / wSum;
-
-              // 柔和 S-Curve 與 3D 球面高光/環境光遮蔽 (Ambient Occlusion)
-              const dist = Math.hypot(x - cx, y - cy) / maxR;
-              const light = Math.max(0.78, 1.12 - dist * 0.28);
-              dst[i] = Math.min(255, Math.round(r * light * 1.03));
-              dst[i + 1] = Math.min(255, Math.round(g * light));
-              dst[i + 2] = Math.min(255, Math.round(b * light * 0.98));
-            }
+          try {
+            resolve(RosterManager.renderMario3DAvatar(img, maxDimension, quality, options));
+          } catch (err) {
+            reject(err);
           }
-          ctx.putImageData(imgData, 0, 0);
-
-          // 3. 疊加 3D 塑膠公仔左上方高光反射 (Specular Gloss) 與底部立體綠水管邊緣
-          const gloss = ctx.createRadialGradient(size * 0.3, size * 0.22, 4, size * 0.35, size * 0.28, size * 0.55);
-          gloss.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
-          gloss.addColorStop(0.5, 'rgba(255, 255, 255, 0.06)');
-          gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = gloss;
-          ctx.fillRect(0, 0, size, size);
-
-          // 4. 底部 3D 圓柱光澤瑪利歐綠水管裝飾 (3D Warp Pipe Rim)
-          const pipeGrad = ctx.createLinearGradient(12, 0, size - 12, 0);
-          pipeGrad.addColorStop(0, '#145A18');
-          pipeGrad.addColorStop(0.25, '#76FF03');
-          pipeGrad.addColorStop(0.55, '#43B047');
-          pipeGrad.addColorStop(0.85, '#2E7D32');
-          pipeGrad.addColorStop(1, '#0D3B10');
-          ctx.save();
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = -2;
-          ctx.fillStyle = pipeGrad;
-          ctx.fillRect(10, size - 22, size - 20, 12);
-          ctx.restore();
-
-          // 5. 左上角 3D 立體光澤瑪利歐紅帽徽章 + 右上角 3D 超級無敵星 (Super Star)
-          ctx.save();
-          ctx.translate(30, 28);
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = 3;
-          const capGrad = ctx.createRadialGradient(-5, -6, 2, 0, 0, 18);
-          capGrad.addColorStop(0, '#FF6B6B');
-          capGrad.addColorStop(0.55, '#E52521');
-          capGrad.addColorStop(1, '#8E0000');
-          ctx.fillStyle = capGrad;
-          ctx.beginPath();
-          ctx.arc(0, 0, 16, Math.PI, 0, false);
-          ctx.lineTo(19, 4);
-          ctx.lineTo(-17, 4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.arc(0, -4, 6.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#D50000';
-          ctx.font = '900 9px "Arial Black", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('M', 0, -3.5);
-          ctx.restore();
-
-          // 6. 3D 立體斜角黃金問號磚塊相框 (3D Beveled Gold ? Block Frame) + 3D 銀色球體鉚釘
-          const frameGrad = ctx.createLinearGradient(0, 0, size, size);
-          frameGrad.addColorStop(0, '#FFF59D');
-          frameGrad.addColorStop(0.35, '#FBD000');
-          frameGrad.addColorStop(0.75, '#F57F17');
-          frameGrad.addColorStop(1, '#B25000');
-          ctx.lineWidth = 12;
-          ctx.strokeStyle = frameGrad;
-          ctx.strokeRect(6, 6, size - 12, size - 12);
-
-          // 3D 內側高光與暗部立體斜角 (Bevel Highlight & Shadow)
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-          ctx.strokeRect(11, 11, size - 22, size - 22);
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-          ctx.strokeRect(13, 13, size - 26, size - 26);
-
-          // 四角 3D 金屬球體鉚釘
-          const rivets = [[16, 16], [size - 16, 16], [16, size - 16], [size - 16, size - 16]];
-          rivets.forEach(([rx, ry]) => {
-            const rg = ctx.createRadialGradient(rx - 1.2, ry - 1.2, 0.5, rx, ry, 4);
-            rg.addColorStop(0, '#FFFFFF');
-            rg.addColorStop(0.5, '#BDBDBD');
-            rg.addColorStop(1, '#424242');
-            ctx.fillStyle = rg;
-            ctx.beginPath();
-            ctx.arc(rx, ry, 3.8, 0, Math.PI * 2);
-            ctx.fill();
-          });
-
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(compressedDataUrl);
         };
         img.onerror = reject;
         img.src = e.target.result;

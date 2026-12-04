@@ -346,6 +346,7 @@ body {
 }
 
 .grid-cell .cell-name {
+  display: none;
   font-size: 22px;
   font-weight: 800;
   letter-spacing: 1px;
@@ -801,17 +802,52 @@ body {
 
 /* Fullscreen Projection Optimization */
 :fullscreen body, :-webkit-full-screen body {
-  justify-content: space-around;
+  justify-content: space-between;
   padding: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+:fullscreen .top-header, :-webkit-full-screen .top-header {
+  padding: 8px 20px;
+}
+
+:fullscreen .control-bar, :-webkit-full-screen .control-bar {
+  padding: 8px 16px;
+}
+
+:fullscreen .main-container, :-webkit-full-screen .main-container {
+  max-width: 96vw;
+  padding: 10px 24px 16px;
+  justify-content: center;
 }
 
 :fullscreen .grid-container, :-webkit-full-screen .grid-container {
-  max-width: 1100px;
-  gap: 22px;
+  max-width: min(94vw, calc((100vh - 220px) * 2));
+  gap: clamp(16px, 1.8vw, 32px);
+  margin-bottom: 16px;
+}
+
+:fullscreen .grid-cell, :-webkit-full-screen .grid-cell {
+  border-radius: clamp(18px, 1.5vw, 28px);
+  padding: clamp(10px, 1vw, 18px);
+}
+
+:fullscreen .grid-cell .cell-avatar-wrap, :-webkit-full-screen .grid-cell .cell-avatar-wrap {
+  width: 78%;
+  margin-bottom: clamp(4px, 0.5vw, 10px);
+  border-radius: clamp(16px, 1.4vw, 26px);
 }
 
 :fullscreen .grid-cell .cell-name, :-webkit-full-screen .grid-cell .cell-name {
-  font-size: 28px;
+  display: block;
+  font-size: clamp(18px, 1.7vw, 32px);
+  line-height: 1.2;
+}
+
+:fullscreen .grid-cell .cell-badge, :-webkit-full-screen .grid-cell .cell-badge {
+  font-size: clamp(12px, 0.95vw, 18px);
+  padding: 3px 8px;
 }
 
 :fullscreen .beat-prompt-text, :-webkit-full-screen .beat-prompt-text {
