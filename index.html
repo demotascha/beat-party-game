@@ -43,6 +43,9 @@
       <a id="linkJoinPage" href="join.html" target="_blank" class="btn" title="開啟參與者手機自助上傳頁面 (支援 ngrok 分享)">
         📱 手機報名 (<span id="joinRoomText">DEFAULT</span>)
       </a>
+      <button id="btnToggleQr" class="btn" title="展開或關閉此房間的手機報名 QRCode">
+        📷 報名 QRCode
+      </button>
       <button id="btnRoster" class="btn" title="管理大人與小孩名冊照片與姓名">
         👥 人員名冊 (<span id="rosterBtnLabel">大人 30人</span>)
       </button>
@@ -246,6 +249,22 @@
   <!-- 浮動提示 Toast -->
   <div id="toastNotice" class="toast-notice">
     <span id="toastText">提示訊息</span>
+  </div>
+
+  <!-- 房間手機報名 QRCode 展開卡片 -->
+  <div id="roomQrPanel" class="room-qr-panel">
+    <div class="room-qr-header">
+      <div class="room-qr-title">📱 掃描進入手機報名</div>
+      <button type="button" id="btnCloseQr" class="room-qr-close" aria-label="關閉 QRCode">&times;</button>
+    </div>
+    <div class="room-qr-code-badge">房間代碼：<span id="qrRoomCode">DEFAULT</span></div>
+    <div class="room-qr-img-wrap">
+      <img id="roomQrImg" alt="手機報名 QRCode" />
+    </div>
+    <div id="roomQrUrl" class="room-qr-url"></div>
+    <button type="button" id="btnCopyQrUrl" class="btn btn-primary" style="width:100%;justify-content:center;padding:8px 12px;font-size:13px;">
+      📋 複製報名連結
+    </button>
   </div>
 
   <!-- 即時互動 Emoji / 圖片 / 文字浮動顯示層 (3 秒自動消失) -->

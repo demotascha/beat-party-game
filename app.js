@@ -121,6 +121,15 @@ class BeatPartyGame {
     if (roomBadge) roomBadge.innerText = `場次: ${curRoom}`;
     if (joinRoomText) joinRoomText.innerText = curRoom;
     if (linkJoinPage) linkJoinPage.href = `join.html?room=${encodeURIComponent(curRoom)}`;
+    this.btnToggleQr = document.getElementById('btnToggleQr');
+    this.roomQrPanel = document.getElementById('roomQrPanel');
+    this.btnCloseQr = document.getElementById('btnCloseQr');
+    this.qrRoomCode = document.getElementById('qrRoomCode');
+    this.roomQrImg = document.getElementById('roomQrImg');
+    this.roomQrUrl = document.getElementById('roomQrUrl');
+    this.btnCopyQrUrl = document.getElementById('btnCopyQrUrl');
+    this.isQrOpen = false;
+    this.initRoomQr(curRoom);
     this.startOnlineCountHeartbeat();
 
     // 關卡 70% 抽屜預覽視窗元件
@@ -317,6 +326,24 @@ class BeatPartyGame {
     // 全螢幕投影切換
     this.btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
 
+    // 房間報名 QRCode 展開/關閉
+    if (this.btnToggleQr) {
+      this.btnToggleQr.addEventListener('click', () => this.toggleRoomQr());
+    }
+    if (this.btnCloseQr) {
+      this.btnCloseQr.addEventListener('click', () => this.toggleRoomQr(false));
+    }
+    if (this.btnCopyQrUrl) {
+      this.btnCopyQrUrl.addEventListener('click', () => {
+        if (!this.joinFullUrl) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(this.joinFullUrl)
+            .then(() => this.showToast('📋 已複製手機報名連結！', '#00ff88'))
+            .catch(() => this.showToast('⚠️ 無法自動複製，請手動複製網址', '#ffaa00'));
+        }
+      });
+    }
+
     // 名冊 Modal 開關與大人/小孩分組切換
     this.btnRoster.addEventListener('click', () => this.openRosterModal());
     this.btnCloseModal.addEventListener('click', () => this.closeRosterModal());
@@ -444,6 +471,27 @@ class BeatPartyGame {
     this.updateInfo();
     this.modalSettings.classList.remove('open');
     this.showToast('✅ 設定已儲存', '#00ff88');
+  }
+
+  initRoomQr(roomId) {
+    this.joinFullUrl = new URL(`join.html?room=${encodeURIComponent(roomId)}`, location.href).href;
+    if (this.qrRoomCode) this.qrRoomCode.textContent = roomId;
+    if (this.roomQrUrl) this.roomQrUrl.textContent = this.joinFullUrl;
+    if (this.roomQrImg) {
+      this.roomQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(this.joinFullUrl)}`;
+    }
+  }
+
+  toggleRoomQr(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.isQrOpen;
+    this.isQrOpen = next;
+    if (this.roomQrPanel) {
+      this.roomQrPanel.classList.toggle('open', next);
+    }
+    if (this.btnToggleQr) {
+      this.btnToggleQr.textContent = next ? '✖ 關閉 QRCode' : '📷 報名 QRCode';
+      this.btnToggleQr.classList.toggle('btn-primary', next);
+    }
   }
 
   // 啟動房間心跳與在線人數更新
@@ -784,6 +832,9 @@ class BeatPartyGame {
       }
 
       // 高亮當前跳耀到的格子 (由左至右、由上往下)
+      if (this.gridContainer) {
+        this.gridContainer.classList.add('challenge-phase');
+      }
       const activeCell = document.getElementById(`grid-cell-${targetCellIndex}`);
       if (activeCell) {
         activeCell.classList.add('on-beat-active');
@@ -792,6 +843,9 @@ class BeatPartyGame {
   }
 
   clearAllHighlights() {
+    if (this.gridContainer) {
+      this.gridContainer.classList.remove('challenge-phase');
+    }
     const cells = document.querySelectorAll('.grid-cell');
     cells.forEach(c => c.classList.remove('on-beat-active', 'box-passed'));
   }
