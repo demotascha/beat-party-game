@@ -1,0 +1,12 @@
+# OS & Environment
+.DS_Store
+.env
+.env.*
+
+# Dependencies
+node_modules/
+
+# Archives & Runtime User Data
+*.zip
+rooms-data/
+roster-data.json
